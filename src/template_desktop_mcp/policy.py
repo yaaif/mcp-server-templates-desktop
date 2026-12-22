@@ -24,6 +24,8 @@ class Policy:
 
     def path(self, relative: str) -> Path:
         """Return the full path inside the allowed folder, following symbolic links first."""
+        if "\0" in relative:  # Windows accepts it here and fails later
+            raise CodedToolError(ErrorCode.INVALID_INPUT, "the path is not valid")
         try:
             path = (self.root / relative).resolve()
         except (OSError, ValueError):
