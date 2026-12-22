@@ -1,0 +1,10 @@
+{
+  "tool_key": "template-desktop.mcp",
+  "version": "0.1.0",
+  "display_name": "Template desktop MCP",
+  "description": "Sample desktop tools that work with text documents in one folder.",
+  "interpreter": "",
+  "command_args": [],
+  "capabilities": ["mcp"],
+  "timeout_seconds": 60
+}

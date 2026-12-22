@@ -1,0 +1,75 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy
+      - run: uv run mypy --platform win32
+      - name: Known vulnerabilities
+        run: |
+          uv export --frozen --no-dev --no-emit-project -o /tmp/requirements.txt -q
+          uvx pip-audit --disable-pip -r /tmp/requirements.txt
+
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: uv sync --locked
+      - run: uv run pytest
+      - run: uv run scripts/build.py
+      - name: Test the built program
+        run: |
+          program=(dist/*-stdio*)
+          TOOL_COMMAND="${program[0]}" uv run pytest --durations=0 tests/test_stdio.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-${{ matrix.os }}
+          path: dist/packages/*.zip
+          retention-days: 7
+
+  rename:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - name: A renamed tool still passes its checks
+        run: |
+          uv run --no-project scripts/rename_service.py sample-app
+          if grep -rnE 'template[-_]desktop' . --exclude-dir=.git --exclude-dir=.venv --exclude=rename_service.py --exclude=ci.yml; then
+            echo "template names are left over" >&2
+            exit 1
+          fi
+          uv sync
+          uv run ruff check .
+          uv run mypy
+          uv run pytest
